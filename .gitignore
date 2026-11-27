@@ -1,0 +1,15 @@
+# Build output
+build/
+cmake-build-*/
+
+# Runtime artifacts
+fim_baseline.db*
+integrity_report.txt
+
+# Editor / OS noise
+.vscode/
+.idea/
+.DS_Store
+*.o
+*.obj
+*.exe
