@@ -1,12 +1,17 @@
 // Smoke test: verifies registration, detection of modification/deletion/
-// new files, audit logging (FR8), and baseline persistence across
-// restarts, all through the abstract BaselineStore and HashAlgorithm
-// interfaces.
+// new files, audit logging (FR8), periodic scheduling (FR4), and
+// baseline persistence across restarts, all through the abstract
+// BaselineStore and HashAlgorithm interfaces.
 
 #include "fim/audit_logger.h"
 #include "fim/baseline_store.h"
 #include "fim/hash_algorithm.h"
 #include "fim/scanner.h"
+#include "fim/scheduler.h"
+
+#include <atomic>
+#include <chrono>
+#include <thread>
 
 #include <filesystem>
 #include <fstream>
@@ -106,6 +111,19 @@ int main() {
         // Persistence check: reopen the database and confirm records survive.
         auto reopened = fim::makeBaselineStore(dbPath.string());
         expect(reopened->size() == 4, "baseline persists across restarts");
+    }
+
+    // FR4: the scheduler invokes its task periodically and stops cleanly.
+    {
+        fim::Scheduler scheduler;
+        std::atomic<int> ticks{0};
+        scheduler.start(std::chrono::seconds(1),
+                        [&] { ticks.fetch_add(1); });
+        expect(scheduler.running(), "scheduler reports running");
+        std::this_thread::sleep_for(std::chrono::milliseconds(2300));
+        scheduler.stop();
+        expect(!scheduler.running(), "scheduler stops on request");
+        expect(ticks.load() >= 2, "scheduler ticked at least twice");
     }
 
     fs::remove_all(root, ec);

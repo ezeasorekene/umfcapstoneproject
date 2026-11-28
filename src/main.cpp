@@ -11,8 +11,11 @@
 #include "fim/hash_algorithm.h"
 #include "fim/report_generator.h"
 #include "fim/scanner.h"
+#include "fim/scheduler.h"
 
+#include <chrono>
 #include <exception>
+#include <mutex>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -23,9 +26,10 @@ void printMenu() {
     std::cout << "\n===== FIM-TDS: File Integrity Monitor =====\n"
               << "1. Register a file or folder for monitoring\n"
               << "2. Run integrity scan now\n"
-              << "3. Export integrity report to file\n"
-              << "4. Show monitoring status\n"
-              << "5. Exit\n"
+              << "3. Start/stop periodic scan\n"
+              << "4. Export integrity report to file\n"
+              << "5. Show monitoring status\n"
+              << "6. Exit\n"
               << "Choice: ";
 }
 
@@ -47,6 +51,8 @@ int main() {
     auto hashEngine = fim::makeDefaultHashEngine();
     fim::Scanner scanner(*store, *hashEngine);
     fim::AuditLogger auditLog("fim_audit.log");
+    fim::Scheduler scheduler;
+    std::mutex scanMutex; // serializes menu-driven and periodic scans
 
     std::cout << "Hash algorithm: " << hashEngine->name() << "\n"
               << "Baseline storage: " << store->backendName() << "\n";
@@ -67,6 +73,7 @@ int main() {
                     std::cout << "Registered " << count << " file(s).\n";
                 }
             } else if (choice == "2") {
+                std::lock_guard<std::mutex> guard(scanMutex);
                 lastEvents = scanner.scan();
                 fim::ReportGenerator::printAlerts(lastEvents);
                 if (!lastEvents.empty()) {
@@ -75,6 +82,33 @@ int main() {
                               << " change(s) to fim_audit.log\n";
                 }
             } else if (choice == "3") {
+                if (scheduler.running()) {
+                    scheduler.stop();
+                    std::cout << "Periodic scanning stopped.\n";
+                } else {
+                    const std::string seconds = readLine(
+                        "Scan interval in seconds [60]: ");
+                    int interval = 60;
+                    try {
+                        if (!seconds.empty()) interval = std::stoi(seconds);
+                    } catch (...) {
+                        interval = 60;
+                    }
+                    if (interval < 1) interval = 1;
+                    scheduler.start(std::chrono::seconds(interval), [&] {
+                        std::lock_guard<std::mutex> guard(scanMutex);
+                        auto events = scanner.scan();
+                        if (!events.empty()) {
+                            std::cout << "\n[periodic scan]\n";
+                            fim::ReportGenerator::printAlerts(events);
+                            auditLog.logAll(events);
+                            std::cout << "Choice: " << std::flush;
+                        }
+                    });
+                    std::cout << "Periodic scanning every " << interval
+                              << " second(s).\n";
+                }
+            } else if (choice == "4") {
                 const std::string path =
                     readLine("Report file path [integrity_report.txt]: ");
                 const std::string target =
@@ -83,16 +117,17 @@ int main() {
                     target, lastEvents, store->size(), hashEngine->name());
                 std::cout << (ok ? "Report written to " + target + "\n"
                                  : "ERROR: could not write report.\n");
-            } else if (choice == "4") {
+            } else if (choice == "5") {
                 std::cout << "Monitored files: " << store->size() << "\n"
                           << "Monitored folders:\n";
                 for (const std::string& root : store->monitoredRoots()) {
                     std::cout << "  " << root << "\n";
                 }
-            } else if (choice == "5") {
+            } else if (choice == "6") {
+                scheduler.stop();
                 running = false;
             } else {
-                std::cout << "Unknown option. Enter 1-5.\n";
+                std::cout << "Unknown option. Enter 1-6.\n";
             }
         } catch (const std::exception& ex) {
             std::cout << "ERROR: " << ex.what() << "\n";

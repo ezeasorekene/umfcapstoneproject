@@ -26,6 +26,9 @@ find_package(OpenSSL QUIET)
 find_path(SQLITE3_INCLUDE_DIR NAMES sqlite3.h)
 find_library(SQLITE3_LIBRARY NAMES sqlite3)
 
+# std::thread for the periodic scan scheduler.
+find_package(Threads REQUIRED)
+
 # --- Core library (everything except the entry point) ------------------------
 add_library(fim_core STATIC
     src/file_record.cpp
@@ -37,6 +40,7 @@ add_library(fim_core STATIC
     src/memory_store.cpp
     src/scanner.cpp
     src/audit_logger.cpp
+    src/scheduler.cpp
     src/report_generator.cpp
 )
 target_include_directories(fim_core PUBLIC include)
@@ -60,10 +64,10 @@ endif()
 
 # --- Application -------------------------------------------------------------
 add_executable(fim src/main.cpp)
-target_link_libraries(fim PRIVATE fim_core)
+target_link_libraries(fim PRIVATE fim_core Threads::Threads)
 
 # --- Tests -------------------------------------------------------------------
 enable_testing()
 add_executable(fim_smoke_test tests/smoke_test.cpp)
-target_link_libraries(fim_smoke_test PRIVATE fim_core)
+target_link_libraries(fim_smoke_test PRIVATE fim_core Threads::Threads)
 add_test(NAME smoke COMMAND fim_smoke_test)
