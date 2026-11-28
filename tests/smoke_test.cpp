@@ -1,7 +1,9 @@
-// Smoke test after the OOP refactor: verifies registration, detection of
-// modification/deletion/new files, and baseline persistence across restarts,
-// all through the abstract BaselineStore and HashAlgorithm interfaces.
+// Smoke test: verifies registration, detection of modification/deletion/
+// new files, audit logging (FR8), and baseline persistence across
+// restarts, all through the abstract BaselineStore and HashAlgorithm
+// interfaces.
 
+#include "fim/audit_logger.h"
 #include "fim/baseline_store.h"
 #include "fim/hash_algorithm.h"
 #include "fim/scanner.h"
@@ -47,10 +49,14 @@ int main() {
     // the database file itself would be registered and scanned.
     const fs::path dbPath =
         fs::temp_directory_path() / "fim_smoke_test_baseline.db";
+    const fs::path auditPath =
+        fs::temp_directory_path() / "fim_smoke_test_audit.log";
 
     std::error_code ec;
+    fs::remove(auditPath, ec);
     fs::remove_all(root, ec);
     removeDbFiles(dbPath);
+    fs::remove(auditPath, ec);
     fs::create_directories(root / "nested");
 
     writeFile(root / "keep.txt", "untouched");
@@ -83,6 +89,17 @@ int main() {
         expect(deleted == 1, "detects exactly 1 deletion");
         expect(added == 1, "detects exactly 1 new file");
         expect(events.size() == 3, "detects exactly 3 changes in total");
+
+        // FR8: every detected change is appended to the audit log.
+        fim::AuditLogger auditLog(auditPath.string());
+        expect(auditLog.logAll(events) == 3, "audit log accepts 3 events");
+        std::ifstream logFile(auditPath);
+        const std::string logContent((std::istreambuf_iterator<char>(logFile)),
+                                     std::istreambuf_iterator<char>());
+        expect(logContent.find("[MODIFIED]") != std::string::npos &&
+               logContent.find("[DELETED]") != std::string::npos &&
+               logContent.find("[NEW]") != std::string::npos,
+               "audit log records all change types");
     }
 
     if (fs::exists(dbPath)) {
@@ -93,6 +110,7 @@ int main() {
 
     fs::remove_all(root, ec);
     removeDbFiles(dbPath);
+    fs::remove(auditPath, ec);
 
     if (failures > 0) {
         std::cout << failures << " check(s) FAILED\n";

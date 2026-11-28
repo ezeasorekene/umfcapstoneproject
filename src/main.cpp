@@ -6,6 +6,7 @@
 // (HashAlgorithm, BaselineStore) with concrete implementations chosen at
 // startup through factories.
 
+#include "fim/audit_logger.h"
 #include "fim/baseline_store.h"
 #include "fim/hash_algorithm.h"
 #include "fim/report_generator.h"
@@ -45,6 +46,7 @@ int main() {
     auto store = fim::makeBaselineStore("fim_baseline.db");
     auto hashEngine = fim::makeDefaultHashEngine();
     fim::Scanner scanner(*store, *hashEngine);
+    fim::AuditLogger auditLog("fim_audit.log");
 
     std::cout << "Hash algorithm: " << hashEngine->name() << "\n"
               << "Baseline storage: " << store->backendName() << "\n";
@@ -67,6 +69,11 @@ int main() {
             } else if (choice == "2") {
                 lastEvents = scanner.scan();
                 fim::ReportGenerator::printAlerts(lastEvents);
+                if (!lastEvents.empty()) {
+                    const std::size_t logged = auditLog.logAll(lastEvents);
+                    std::cout << "Logged " << logged
+                              << " change(s) to fim_audit.log\n";
+                }
             } else if (choice == "3") {
                 const std::string path =
                     readLine("Report file path [integrity_report.txt]: ");

@@ -36,6 +36,7 @@ add_library(fim_core STATIC
     src/sqlite_store.cpp
     src/memory_store.cpp
     src/scanner.cpp
+    src/audit_logger.cpp
     src/report_generator.cpp
 )
 target_include_directories(fim_core PUBLIC include)
