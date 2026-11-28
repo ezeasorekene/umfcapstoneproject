@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(fim_tds
-    VERSION 0.1.0
+    VERSION 0.2.0
     DESCRIPTION "File Integrity Monitoring and Tampering Detection System"
     LANGUAGES CXX
 )
@@ -18,7 +18,7 @@ endif()
 # --- Optional dependencies ---------------------------------------------------
 # OpenSSL provides the production SHA-256 implementation. When it is not
 # found, the build falls back to a clearly-marked placeholder hash so the
-# skeleton still compiles and runs everywhere.
+# application still compiles and runs everywhere.
 find_package(OpenSSL QUIET)
 
 # SQLite3 provides the persistent baseline store. When it is not found, an
@@ -29,8 +29,12 @@ find_library(SQLITE3_LIBRARY NAMES sqlite3)
 # --- Core library (everything except the entry point) ------------------------
 add_library(fim_core STATIC
     src/file_record.cpp
-    src/hash_engine.cpp
+    src/hash_algorithm.cpp
+    src/sha256_engine.cpp
+    src/fnv1a_engine.cpp
     src/baseline_store.cpp
+    src/sqlite_store.cpp
+    src/memory_store.cpp
     src/scanner.cpp
     src/report_generator.cpp
 )

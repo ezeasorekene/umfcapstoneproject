@@ -1,10 +1,9 @@
-// Smoke test for the Stage 1 skeleton.
-//
-// Creates a temporary folder tree, baselines it, then modifies one file,
-// deletes one file, and adds one new file. A scan must report exactly
-// those three changes. Exits non-zero on any failure so CTest catches it.
+// Smoke test after the OOP refactor: verifies registration, detection of
+// modification/deletion/new files, and baseline persistence across restarts,
+// all through the abstract BaselineStore and HashAlgorithm interfaces.
 
 #include "fim/baseline_store.h"
+#include "fim/hash_algorithm.h"
 #include "fim/scanner.h"
 
 #include <filesystem>
@@ -32,6 +31,13 @@ void writeFile(const fs::path& path, const std::string& content) {
     out << content;
 }
 
+void removeDbFiles(const fs::path& dbPath) {
+    std::error_code ec;
+    fs::remove(dbPath, ec);
+    fs::remove(dbPath.string() + "-wal", ec);
+    fs::remove(dbPath.string() + "-shm", ec);
+}
+
 } // namespace
 
 int main() {
@@ -44,9 +50,7 @@ int main() {
 
     std::error_code ec;
     fs::remove_all(root, ec);
-    fs::remove(dbPath, ec);
-    fs::remove(dbPath.string() + "-wal", ec);
-    fs::remove(dbPath.string() + "-shm", ec);
+    removeDbFiles(dbPath);
     fs::create_directories(root / "nested");
 
     writeFile(root / "keep.txt", "untouched");
@@ -55,11 +59,13 @@ int main() {
     writeFile(root / "nested" / "inner.txt", "nested file");
 
     {
-        fim::BaselineStore store(dbPath.string());
-        fim::Scanner scanner(store);
+        auto store = fim::makeBaselineStore(dbPath.string());
+        auto hashEngine = fim::makeDefaultHashEngine();
+        fim::Scanner scanner(*store, *hashEngine);
 
         expect(scanner.registerPath(root.string()) == 4,
                "registers all 4 files in the tree");
+        expect(store->isPersistent(), "uses the persistent SQLite backend");
 
         // Introduce the three kinds of tampering.
         writeFile(root / "modify.txt", "tampered content");
@@ -79,13 +85,14 @@ int main() {
         expect(events.size() == 3, "detects exactly 3 changes in total");
     }
 
-    if (dbPath.extension() == ".db" && fs::exists(dbPath)) {
+    if (fs::exists(dbPath)) {
         // Persistence check: reopen the database and confirm records survive.
-        fim::BaselineStore reopened(dbPath.string());
-        expect(reopened.size() == 4, "baseline persists across restarts");
+        auto reopened = fim::makeBaselineStore(dbPath.string());
+        expect(reopened->size() == 4, "baseline persists across restarts");
     }
 
     fs::remove_all(root, ec);
+    removeDbFiles(dbPath);
 
     if (failures > 0) {
         std::cout << failures << " check(s) FAILED\n";

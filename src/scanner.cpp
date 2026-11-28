@@ -1,7 +1,5 @@
 #include "fim/scanner.h"
 
-#include "fim/hash_engine.h"
-
 #include <filesystem>
 #include <stdexcept>
 #include <system_error>
@@ -10,22 +8,19 @@ namespace fs = std::filesystem;
 
 namespace fim {
 
-namespace {
+Scanner::Scanner(BaselineStore& store, const HashAlgorithm& hashEngine)
+    : store_(store), hashEngine_(hashEngine) {}
 
-FileRecord makeRecord(const fs::path& path) {
+FileRecord Scanner::makeRecord(const fs::path& path) const {
     FileRecord rec;
     rec.path = path.lexically_normal().string();
     std::error_code ec;
     rec.size = fs::file_size(path, ec);
     if (ec) rec.size = 0;
-    rec.hash = HashEngine::hashFile(rec.path);
+    rec.hash = hashEngine_.hashFile(rec.path);
     rec.timestamp = currentTimestampUtc();
     return rec;
 }
-
-} // namespace
-
-Scanner::Scanner(BaselineStore& store) : store_(store) {}
 
 std::size_t Scanner::registerPath(const std::string& path) {
     fs::path target = fs::absolute(path);
@@ -65,7 +60,7 @@ std::vector<ChangeEvent> Scanner::scan() const {
             events.push_back({ChangeType::Deleted, rec.path, now});
             continue;
         }
-        const std::string currentHash = HashEngine::hashFile(rec.path);
+        const std::string currentHash = hashEngine_.hashFile(rec.path);
         if (currentHash != rec.hash) {
             events.push_back({ChangeType::Modified, rec.path, now});
         }

@@ -3,66 +3,56 @@
 #include "fim/file_record.h"
 
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
-#ifndef FIM_HAS_SQLITE
-#include <unordered_map>
-#endif
-
-struct sqlite3; // forward declaration; real definition comes from <sqlite3.h>
-
 namespace fim {
 
-/// Persistent store for baseline integrity records.
+/// Abstract interface for baseline integrity storage (OOP: polymorphism).
 ///
-/// When SQLite3 is available at configure time (FIM_HAS_SQLITE), records are
-/// stored transactionally in a local database file. Otherwise an in-memory
-/// fallback is used so the application still builds and runs; the fallback
-/// loses data on exit and is only a development placeholder.
+/// Concrete backends (SQLite for persistence, in-memory as a development
+/// fallback) implement this interface; Scanner and the UI only ever see
+/// BaselineStore references, so the storage technology can be swapped
+/// without touching detection logic.
 class BaselineStore {
 public:
-    /// Opens (creating if necessary) the baseline database at `databasePath`.
-    /// In the in-memory fallback the path is recorded but unused.
-    explicit BaselineStore(const std::string& databasePath);
-    ~BaselineStore();
-
-    BaselineStore(const BaselineStore&) = delete;
-    BaselineStore& operator=(const BaselineStore&) = delete;
+    virtual ~BaselineStore() = default;
 
     /// Inserts or replaces the baseline record for rec.path.
-    void upsert(const FileRecord& rec);
+    virtual void upsert(const FileRecord& rec) = 0;
 
     /// Removes the baseline record for `path`. Returns true if one existed.
-    bool remove(const std::string& path);
+    virtual bool remove(const std::string& path) = 0;
 
     /// Returns the baseline record for `path`, if present.
-    std::optional<FileRecord> get(const std::string& path) const;
+    virtual std::optional<FileRecord> get(const std::string& path) const = 0;
 
-    /// Returns all baseline records.
-    std::vector<FileRecord> all() const;
+    /// Returns all baseline records, ordered by path.
+    virtual std::vector<FileRecord> all() const = 0;
 
     /// Registers a folder whose contents are watched for new files.
-    void addMonitoredRoot(const std::string& root);
+    virtual void addMonitoredRoot(const std::string& root) = 0;
+
+    /// Stops watching a folder. Returns true if it was registered.
+    virtual bool removeMonitoredRoot(const std::string& root) = 0;
 
     /// All monitored roots registered so far.
-    std::vector<std::string> monitoredRoots() const;
+    virtual std::vector<std::string> monitoredRoots() const = 0;
 
     /// Number of baseline records currently stored.
-    std::size_t size() const;
+    virtual std::size_t size() const = 0;
 
-    /// True when backed by a real SQLite database, false for the fallback.
-    bool isPersistent() const;
+    /// True when records survive application restarts.
+    virtual bool isPersistent() const = 0;
 
-private:
-    std::string dbPath_;
-#ifdef FIM_HAS_SQLITE
-    sqlite3* db_ = nullptr;
-#else
-    std::unordered_map<std::string, FileRecord> records_;
-    std::vector<std::string> roots_;
-#endif
+    /// Human-readable backend name, for logs and diagnostics.
+    virtual std::string backendName() const = 0;
 };
+
+/// Returns the best available backend: SQLite (persistent) when the library
+/// was found at configure time, otherwise the in-memory placeholder.
+std::unique_ptr<BaselineStore> makeBaselineStore(const std::string& databasePath);
 
 } // namespace fim

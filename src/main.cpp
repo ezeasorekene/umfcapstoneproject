@@ -2,11 +2,12 @@
 // CIS690 CS Capstone Project — University of MidFlorida
 // Author: Ekene Ezeasor
 //
-// Stage 1 skeleton: menu-driven console application wiring together the
-// core modules (HashEngine, BaselineStore, Scanner, ReportGenerator).
+// OOP refactor: hashing and storage now sit behind abstract interfaces
+// (HashAlgorithm, BaselineStore) with concrete implementations chosen at
+// startup through factories.
 
 #include "fim/baseline_store.h"
-#include "fim/hash_engine.h"
+#include "fim/hash_algorithm.h"
 #include "fim/report_generator.h"
 #include "fim/scanner.h"
 
@@ -37,16 +38,16 @@ std::string readLine(const std::string& prompt) {
 } // namespace
 
 int main() {
-    std::cout << "FIM-TDS v0.1.0 (Stage 1 skeleton)\n";
+    std::cout << "FIM-TDS v0.2.0-dev (OOP refactor)\n";
 
-    fim::BaselineStore store("fim_baseline.db");
-    fim::Scanner scanner(store);
+    // Polymorphic construction: the best available backend/engine is chosen
+    // at startup; everything below works through the abstract interfaces.
+    auto store = fim::makeBaselineStore("fim_baseline.db");
+    auto hashEngine = fim::makeDefaultHashEngine();
+    fim::Scanner scanner(*store, *hashEngine);
 
-    std::cout << "Hash algorithm: " << fim::HashEngine::algorithmName() << "\n"
-              << "Baseline storage: "
-              << (store.isPersistent() ? "SQLite database (persistent)"
-                                       : "in-memory (placeholder)")
-              << "\n";
+    std::cout << "Hash algorithm: " << hashEngine->name() << "\n"
+              << "Baseline storage: " << store->backendName() << "\n";
 
     std::vector<fim::ChangeEvent> lastEvents;
     bool running = true;
@@ -58,8 +59,7 @@ int main() {
 
         try {
             if (choice == "1") {
-                const std::string path =
-                    readLine("Enter file or folder path: ");
+                const std::string path = readLine("Enter file or folder path: ");
                 if (!path.empty()) {
                     const std::size_t count = scanner.registerPath(path);
                     std::cout << "Registered " << count << " file(s).\n";
@@ -73,14 +73,13 @@ int main() {
                 const std::string target =
                     path.empty() ? "integrity_report.txt" : path;
                 const bool ok = fim::ReportGenerator::writeReport(
-                    target, lastEvents, store.size(),
-                    fim::HashEngine::algorithmName());
+                    target, lastEvents, store->size(), hashEngine->name());
                 std::cout << (ok ? "Report written to " + target + "\n"
                                  : "ERROR: could not write report.\n");
             } else if (choice == "4") {
-                std::cout << "Monitored files: " << store.size() << "\n"
+                std::cout << "Monitored files: " << store->size() << "\n"
                           << "Monitored folders:\n";
-                for (const std::string& root : store.monitoredRoots()) {
+                for (const std::string& root : store->monitoredRoots()) {
                     std::cout << "  " << root << "\n";
                 }
             } else if (choice == "5") {

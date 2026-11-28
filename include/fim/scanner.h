@@ -2,8 +2,10 @@
 
 #include "fim/baseline_store.h"
 #include "fim/file_record.h"
+#include "fim/hash_algorithm.h"
 
 #include <cstddef>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -11,9 +13,12 @@ namespace fim {
 
 /// Registers monitored paths and detects integrity changes by comparing the
 /// current filesystem state against the stored baseline.
+///
+/// Works against the abstract BaselineStore and HashAlgorithm interfaces
+/// (polymorphism): any storage backend or hash engine can be plugged in.
 class Scanner {
 public:
-    explicit Scanner(BaselineStore& store);
+    Scanner(BaselineStore& store, const HashAlgorithm& hashEngine);
 
     /// Registers a file or folder (recursively) for monitoring and writes its
     /// baseline records. Returns the number of files registered.
@@ -27,7 +32,10 @@ public:
     std::vector<ChangeEvent> scan() const;
 
 private:
+    FileRecord makeRecord(const std::filesystem::path& path) const;
+
     BaselineStore& store_;
+    const HashAlgorithm& hashEngine_;
 };
 
 } // namespace fim
