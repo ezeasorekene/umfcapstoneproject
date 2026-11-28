@@ -46,6 +46,17 @@ std::vector<std::string> MemoryStore::monitoredRoots() const {
     return roots_;
 }
 
+void MemoryStore::addExclusion(const std::string& path) {
+    if (std::find(exclusions_.begin(), exclusions_.end(), path) ==
+        exclusions_.end()) {
+        exclusions_.push_back(path);
+    }
+}
+
+std::vector<std::string> MemoryStore::exclusions() const {
+    return exclusions_;
+}
+
 std::size_t MemoryStore::size() const { return records_.size(); }
 
 } // namespace fim

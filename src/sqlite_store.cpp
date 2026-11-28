@@ -64,6 +64,9 @@ SqliteStore::SqliteStore(const std::string& databasePath) {
         ");"
         "CREATE TABLE IF NOT EXISTS monitored_roots ("
         "  path TEXT PRIMARY KEY"
+        ");"
+        "CREATE TABLE IF NOT EXISTS exclusions ("
+        "  path TEXT PRIMARY KEY"
         ");");
 }
 
@@ -145,6 +148,27 @@ std::vector<std::string> SqliteStore::monitoredRoots() const {
             reinterpret_cast<const char*>(sqlite3_column_text(stmt.get(), 0)));
     }
     return roots;
+}
+
+void SqliteStore::addExclusion(const std::string& path) {
+    Statement stmt(db_,
+        "INSERT OR IGNORE INTO exclusions (path) VALUES (?);");
+    sqlite3_bind_text(stmt.get(), 1, path.c_str(), -1, SQLITE_TRANSIENT);
+    if (sqlite3_step(stmt.get()) != SQLITE_DONE) {
+        throw std::runtime_error("SQLite insert failed: " +
+                                 std::string(sqlite3_errmsg(db_)));
+    }
+}
+
+std::vector<std::string> SqliteStore::exclusions() const {
+    Statement stmt(const_cast<sqlite3*>(db_),
+        "SELECT path FROM exclusions ORDER BY path;");
+    std::vector<std::string> paths;
+    while (sqlite3_step(stmt.get()) == SQLITE_ROW) {
+        paths.emplace_back(
+            reinterpret_cast<const char*>(sqlite3_column_text(stmt.get(), 0)));
+    }
+    return paths;
 }
 
 std::size_t SqliteStore::size() const {

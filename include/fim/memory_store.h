@@ -19,6 +19,8 @@ public:
     void addMonitoredRoot(const std::string& root) override;
     bool removeMonitoredRoot(const std::string& root) override;
     std::vector<std::string> monitoredRoots() const override;
+    void addExclusion(const std::string& path) override;
+    std::vector<std::string> exclusions() const override;
     std::size_t size() const override;
     bool isPersistent() const override { return false; }
     std::string backendName() const override { return "in-memory (placeholder)"; }
@@ -26,6 +28,7 @@ public:
 private:
     std::unordered_map<std::string, FileRecord> records_;
     std::vector<std::string> roots_;
+    std::vector<std::string> exclusions_;
 };
 
 } // namespace fim

@@ -31,6 +31,17 @@ public:
     /// baseline entry).
     std::vector<ChangeEvent> scan() const;
 
+    /// Accepts the given changes as the new trusted state (FR11): modified
+    /// and new files are re-hashed into the baseline; deleted entries are
+    /// removed. Returns the number of baseline records written or removed.
+    std::size_t acceptChanges(const std::vector<ChangeEvent>& events);
+
+    /// Stops monitoring a file or folder (FR12): removes its baseline
+    /// records, unregisters the monitored root, and excludes the path so it
+    /// is not re-reported as new by a parent folder scan. Returns the number
+    /// of baseline records removed.
+    std::size_t unmonitor(const std::string& path);
+
 private:
     FileRecord makeRecord(const std::filesystem::path& path) const;
 

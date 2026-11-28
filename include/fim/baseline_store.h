@@ -41,6 +41,13 @@ public:
     /// All monitored roots registered so far.
     virtual std::vector<std::string> monitoredRoots() const = 0;
 
+    /// Marks a path (file or folder) as excluded from future scans, so
+    /// unmonitored files are not re-reported as new.
+    virtual void addExclusion(const std::string& path) = 0;
+
+    /// All excluded paths registered so far.
+    virtual std::vector<std::string> exclusions() const = 0;
+
     /// Number of baseline records currently stored.
     virtual std::size_t size() const = 0;
 

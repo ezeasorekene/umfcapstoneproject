@@ -1,7 +1,8 @@
 // Smoke test: verifies registration, detection of modification/deletion/
-// new files, audit logging (FR8), periodic scheduling (FR4), and
-// baseline persistence across restarts, all through the abstract
-// BaselineStore and HashAlgorithm interfaces.
+// new files, audit logging (FR8), periodic scheduling (FR4), re-baseline
+// (FR11), unmonitor with exclusions (FR12), and baseline persistence across
+// restarts, all through the abstract BaselineStore and HashAlgorithm
+// interfaces.
 
 #include "fim/audit_logger.h"
 #include "fim/baseline_store.h"
@@ -105,12 +106,28 @@ int main() {
                logContent.find("[DELETED]") != std::string::npos &&
                logContent.find("[NEW]") != std::string::npos,
                "audit log records all change types");
+
+        // FR11: re-baseline accepts the pending changes as the new
+        // trusted state; the next scan is clean again.
+        expect(scanner.acceptChanges(events) == 3,
+               "re-baseline accepts 3 changes");
+        expect(store->size() == 4, "baseline holds 4 records after accept");
+        expect(scanner.scan().empty(),
+               "scan is clean after re-baseline");
+
+        // FR12: unmonitoring the nested folder removes its baseline records
+        // and excludes it, so its files are not re-flagged as new.
+        expect(scanner.unmonitor((root / "nested").string()) == 2,
+               "unmonitor removes the 2 nested records");
+        expect(store->size() == 2, "baseline holds 2 records after unmonitor");
+        expect(scanner.scan().empty(),
+               "scan stays clean after unmonitoring the nested folder");
     }
 
     if (fs::exists(dbPath)) {
         // Persistence check: reopen the database and confirm records survive.
         auto reopened = fim::makeBaselineStore(dbPath.string());
-        expect(reopened->size() == 4, "baseline persists across restarts");
+        expect(reopened->size() == 2, "baseline persists across restarts");
     }
 
     // FR4: the scheduler invokes its task periodically and stops cleanly.

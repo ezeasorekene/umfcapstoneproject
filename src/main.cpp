@@ -2,9 +2,9 @@
 // CIS690 CS Capstone Project — University of MidFlorida
 // Author: Ekene Ezeasor
 //
-// OOP refactor: hashing and storage now sit behind abstract interfaces
-// (HashAlgorithm, BaselineStore) with concrete implementations chosen at
-// startup through factories.
+// Core features: SHA-256 hashing (OpenSSL), SQLite baseline storage,
+// modification/deletion/new-file detection, periodic scanning, audit log,
+// re-baseline and unmonitor workflows — all behind abstract interfaces.
 
 #include "fim/audit_logger.h"
 #include "fim/baseline_store.h"
@@ -27,9 +27,11 @@ void printMenu() {
               << "1. Register a file or folder for monitoring\n"
               << "2. Run integrity scan now\n"
               << "3. Start/stop periodic scan\n"
-              << "4. Export integrity report to file\n"
-              << "5. Show monitoring status\n"
-              << "6. Exit\n"
+              << "4. Re-baseline: accept last scan's changes\n"
+              << "5. Unmonitor a file or folder\n"
+              << "6. Export integrity report to file\n"
+              << "7. Show monitoring status\n"
+              << "8. Exit\n"
               << "Choice: ";
 }
 
@@ -43,7 +45,7 @@ std::string readLine(const std::string& prompt) {
 } // namespace
 
 int main() {
-    std::cout << "FIM-TDS v0.2.0-dev (OOP refactor)\n";
+    std::cout << "FIM-TDS v0.2.0\n";
 
     // Polymorphic construction: the best available backend/engine is chosen
     // at startup; everything below works through the abstract interfaces.
@@ -109,6 +111,28 @@ int main() {
                               << " second(s).\n";
                 }
             } else if (choice == "4") {
+                if (lastEvents.empty()) {
+                    std::cout << "No pending changes to accept. "
+                                 "Run a scan first.\n";
+                } else {
+                    std::lock_guard<std::mutex> guard(scanMutex);
+                    const std::size_t accepted =
+                        scanner.acceptChanges(lastEvents);
+                    std::cout << "Re-baselined " << accepted
+                              << " record(s); rescanning...\n";
+                    lastEvents = scanner.scan();
+                    fim::ReportGenerator::printAlerts(lastEvents);
+                }
+            } else if (choice == "5") {
+                const std::string path =
+                    readLine("File or folder to unmonitor: ");
+                if (!path.empty()) {
+                    std::lock_guard<std::mutex> guard(scanMutex);
+                    const std::size_t removed = scanner.unmonitor(path);
+                    std::cout << "Removed " << removed
+                              << " baseline record(s).\n";
+                }
+            } else if (choice == "6") {
                 const std::string path =
                     readLine("Report file path [integrity_report.txt]: ");
                 const std::string target =
@@ -117,17 +141,24 @@ int main() {
                     target, lastEvents, store->size(), hashEngine->name());
                 std::cout << (ok ? "Report written to " + target + "\n"
                                  : "ERROR: could not write report.\n");
-            } else if (choice == "5") {
+            } else if (choice == "7") {
                 std::cout << "Monitored files: " << store->size() << "\n"
                           << "Monitored folders:\n";
                 for (const std::string& root : store->monitoredRoots()) {
                     std::cout << "  " << root << "\n";
                 }
-            } else if (choice == "6") {
+                const std::vector<std::string> excluded = store->exclusions();
+                if (!excluded.empty()) {
+                    std::cout << "Excluded (unmonitored) paths:\n";
+                    for (const std::string& x : excluded) {
+                        std::cout << "  " << x << "\n";
+                    }
+                }
+            } else if (choice == "8") {
                 scheduler.stop();
                 running = false;
             } else {
-                std::cout << "Unknown option. Enter 1-6.\n";
+                std::cout << "Unknown option. Enter 1-8.\n";
             }
         } catch (const std::exception& ex) {
             std::cout << "ERROR: " << ex.what() << "\n";

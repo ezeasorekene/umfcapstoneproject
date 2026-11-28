@@ -8,6 +8,24 @@ namespace fs = std::filesystem;
 
 namespace fim {
 
+namespace {
+
+/// True when `path` is exactly an exclusion or lives under an excluded folder.
+bool isExcluded(const std::string& path,
+                const std::vector<std::string>& exclusions) {
+    for (const std::string& excluded : exclusions) {
+        if (path == excluded ||
+            path.compare(0, excluded.size(), excluded) == 0 &&
+                path.size() > excluded.size() &&
+                path[excluded.size()] == '/') {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 Scanner::Scanner(BaselineStore& store, const HashAlgorithm& hashEngine)
     : store_(store), hashEngine_(hashEngine) {}
 
@@ -66,13 +84,15 @@ std::vector<ChangeEvent> Scanner::scan() const {
         }
     }
 
-    // 2. Monitored roots: detect newly created files.
+    // 2. Monitored roots: detect newly created files, skipping exclusions.
+    const std::vector<std::string> exclusions = store_.exclusions();
     for (const std::string& root : store_.monitoredRoots()) {
         if (!fs::exists(root, ec)) continue;
         for (fs::recursive_directory_iterator it(root, ec), end;
              !ec && it != end; it.increment(ec)) {
             if (!it->is_regular_file(ec)) continue;
             const std::string path = it->path().lexically_normal().string();
+            if (isExcluded(path, exclusions)) continue;
             if (!store_.get(path).has_value()) {
                 events.push_back({ChangeType::New, path, now});
             }
@@ -80,6 +100,41 @@ std::vector<ChangeEvent> Scanner::scan() const {
     }
 
     return events;
+}
+
+std::size_t Scanner::acceptChanges(const std::vector<ChangeEvent>& events) {
+    std::size_t updated = 0;
+    for (const ChangeEvent& event : events) {
+        std::error_code ec;
+        if (event.type == ChangeType::Deleted) {
+            store_.remove(event.path);
+            ++updated;
+        } else if (fs::exists(event.path, ec)) {
+            // Modified or New: re-hash the current content as the baseline.
+            store_.upsert(makeRecord(fs::path(event.path)));
+            ++updated;
+        }
+    }
+    return updated;
+}
+
+std::size_t Scanner::unmonitor(const std::string& path) {
+    const fs::path target = fs::absolute(path).lexically_normal();
+    const std::string key = target.string();
+    std::size_t removed = 0;
+
+    // Remove every baseline record at or below the target path.
+    for (const FileRecord& rec : store_.all()) {
+        if (rec.path == key ||
+            rec.path.compare(0, key.size(), key) == 0 &&
+                rec.path.size() > key.size() && rec.path[key.size()] == '/') {
+            store_.remove(rec.path);
+            ++removed;
+        }
+    }
+    store_.removeMonitoredRoot(key);
+    store_.addExclusion(key);
+    return removed;
 }
 
 } // namespace fim
