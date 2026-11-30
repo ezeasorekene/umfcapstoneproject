@@ -49,8 +49,16 @@ Requirements: CMake ≥ 3.16, a C++17 compiler, OpenSSL (libcrypto), SQLite3.
 mkdir build && cd build
 cmake ..
 make
-ctest --output-on-failure   # runs the smoke test
+ctest --output-on-failure   # runs the smoke suite AND the end-to-end test
 ```
+
+Two suites run under CTest: the C++ smoke suite (18 checks against the
+`fim_core` library) and a Python-driven end-to-end test (11 checks) that
+drives the compiled `fim` binary through one complete user flow —
+register, tamper, scan, re-baseline, report export, unmonitor — across two
+process invocations, proving the components work as a connected whole and
+that the baseline survives restarts. See `docs/TESTING_NOTES.md` for the
+bugs found during integration and their fixes.
 
 If OpenSSL or SQLite3 is missing, the build still succeeds with clearly
 marked fallbacks (FNV-1a placeholder hash / in-memory store) so the code can
@@ -82,13 +90,14 @@ are appended to `fim_audit.log`.
 ├── CMakeLists.txt
 ├── include/fim/          # public headers (interfaces + implementations)
 ├── src/                  # implementations + main.cpp (menu UI)
-├── tests/                # smoke test (18 automated checks via CTest)
-└── docs/                 # design and planning documents
+├── tests/                # smoke test (18 checks) + end-to-end driver (11 checks)
+└── docs/                 # design documents and integration testing notes
 ```
 
 ## Roadmap
 
 - [x] Stage 1: skeleton, hashing, baseline storage, detection engine
 - [x] Stage 2: OOP refactor, periodic scans, audit log, re-baseline/unmonitor
-- [ ] Stage 3: JSON/CSV report export, baseline DB integrity self-check,
+- [x] Stage 3: full integration, end-to-end user-flow test, testing notes
+- [ ] Stage 4: JSON/CSV report export, baseline DB integrity self-check,
       expanded unit tests, packaging
