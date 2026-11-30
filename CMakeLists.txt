@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(fim_tds
-    VERSION 0.2.0
+    VERSION 0.3.0
     DESCRIPTION "File Integrity Monitoring and Tampering Detection System"
     LANGUAGES CXX
 )
@@ -71,3 +71,16 @@ enable_testing()
 add_executable(fim_smoke_test tests/smoke_test.cpp)
 target_link_libraries(fim_smoke_test PRIVATE fim_core Threads::Threads)
 add_test(NAME smoke COMMAND fim_smoke_test)
+
+# End-to-end integration test: drives the compiled fim binary through one
+# complete user flow (register -> tamper -> scan -> re-baseline -> report ->
+# unmonitor) using a small Python driver.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME end_to_end
+             COMMAND ${Python3_EXECUTABLE}
+                     ${CMAKE_SOURCE_DIR}/tests/end_to_end.py
+                     $<TARGET_FILE:fim>)
+else()
+    message(WARNING "Python3 not found: skipping the end-to-end test")
+endif()
