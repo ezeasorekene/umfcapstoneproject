@@ -72,6 +72,12 @@ add_executable(fim_smoke_test tests/smoke_test.cpp)
 target_link_libraries(fim_smoke_test PRIVATE fim_core Threads::Threads)
 add_test(NAME smoke COMMAND fim_smoke_test)
 
+# Per-class unit tests of the core logic (hashing, stores, scanner, logging,
+# reporting, timestamp helpers).
+add_executable(fim_unit_tests tests/unit_tests.cpp)
+target_link_libraries(fim_unit_tests PRIVATE fim_core Threads::Threads)
+add_test(NAME unit COMMAND fim_unit_tests)
+
 # End-to-end integration test: drives the compiled fim binary through one
 # complete user flow (register -> tamper -> scan -> re-baseline -> report ->
 # unmonitor) using a small Python driver.
